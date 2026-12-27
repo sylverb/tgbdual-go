@@ -67,7 +67,7 @@
 // GB orginal op_code
 
 case 0x08: writew(op_readw(),REG_SP);break; //LD (mn),SP
-case 0x10: if (speed_change) { speed_change=false;speed^=1;REG_PC++;/* 1バイト読み飛ばす */ } else { halt=true;REG_PC--; }break; //STOP(HALT?)
+case 0x10: if (speed_change) { speed_change=false;speed^=1;REG_PC++;/* 1バイト読み飛ばす */ } else { halt=true; } break; //STOP(HALT?)
 
 //0x2A LD A,(mn) -> LD A,(HLI) Load A from (HL) and decrement HL
 case 0x2A: REG_A=read(REG_HL);REG_HL++;break; // LD A,(HLI) : 00 111 010 :state 13
@@ -84,12 +84,23 @@ case 0x32: write(REG_HL,REG_A);REG_HL--;break; // LD (HLD),A : 00 110 010 :state
 case 0xD9: /*Log("Return Interrupts.\n");*/regs.I=1;REG_PC=readw(REG_SP);REG_SP+=2;int_disable=true;/*;ref_gb->get_regs()->IF=0*/;/*res->system_reg.IF&=~Int_hist[(Int_depth>0)?--Int_depth:Int_depth]*//*Int_depth=((Int_depth>0)?--Int_depth:Int_depth);*//*res->system_reg.IF=0;*//*Log("RETI %d\n",Int_depth);*/break;//RETI state 16
 case 0xE0: write(0xFF00+op_read(),REG_A);break;//LDH (n),A
 case 0xE2: write(0xFF00+REG_C,REG_A);break;//LDH (C),A
-case 0xE8: REG_SP+=(signed char)op_read();break;//ADD SP,n
+case 0xE8: {
+	byte offset=op_read();
+	word stack_pointer=REG_SP;
+	REG_SP=stack_pointer+(signed char)offset;
+	REG_F=(((stack_pointer&0x0F)+(offset&0x0F))&0x10?H_FLAG:0)|(((stack_pointer&0xFF)+offset)&0x100?C_FLAG:0);
+	break;
+}//ADD SP,n
 case 0xEA: write(op_readw(),REG_A);break;//LD (mn),A
 
 case 0xF0: REG_A=read(0xFF00+op_read());break;//LDH A,(n)
 case 0xF2: REG_A=read(0xFF00+REG_C);break;//LDH A,(c)
-case 0xF8: REG_HL=REG_SP+(signed char)op_read();break;//LD HL,SP+n 
+case 0xF8: {
+	byte offset=op_read();
+	REG_HL=REG_SP+(signed char)offset;
+	REG_F=(((REG_SP&0x0F)+(offset&0x0F))&0x10?H_FLAG:0)|(((REG_SP&0xFF)+offset)&0x100?C_FLAG:0);
+	break;
+}//LD HL,SP+n 
 case 0xFA: REG_A=read(op_readw());break;//LD A,(mn);
 
 // 8bit load op_code
@@ -365,32 +376,25 @@ case 0x3B: REG_SP--;break; //DEC SP
 	REG_F=ZTable[REG_A]|(tmp.b.l|(REG_F&N_FLAG));
 	break;
 */
-case 0x27://DAA :state 4
-  tmp.b.h=REG_A&0x0F;
-  tmp.w=(REG_F&N_FLAG)?
-  (
-    (REG_F&C_FLAG)?
-      (((REG_F&H_FLAG)? 0x9A00:0xA000)+C_FLAG):
-      ((REG_F&H_FLAG)? 0xFA00:0x0000)
-  )
-  :
-  (
-    (REG_F&C_FLAG)?
-      (((REG_F&H_FLAG)? 0x6600:((tmp.b.h<0x0A)? 0x6000:0x6600))+C_FLAG):
-      (
-        (REG_F&H_FLAG)?
-          ((REG_A<0xA0)? 0x0600:(0x6600+C_FLAG)):
-          (
-            (tmp.b.h<0x0A)? 
-              ((REG_A<0xA0)? 0x0000:(0x6000+C_FLAG)): 
-	      ((REG_A<0x90)? 0x0600:(0x6600+C_FLAG))
-          )
-      )
-  );
-  REG_A+=tmp.b.h;
-  REG_F=ZTable[REG_A]|(tmp.b.l|(REG_F&N_FLAG));
-//  FLAGS(REG_A,tmp.b.l|(REG_F&N_FLAG));
-  break;
+case 0x27: {
+	byte correction=0;
+	bool carry=(REG_F&C_FLAG)!=0;
+	if (REG_F&N_FLAG){
+		if (REG_F&H_FLAG) correction|=0x06;
+		if (REG_F&C_FLAG) correction|=0x60;
+		REG_A-=correction;
+	}
+	else{
+		if ((REG_F&H_FLAG)||((REG_A&0x0F)>9)) correction|=0x06;
+		if (carry||REG_A>0x99){
+			correction|=0x60;
+			carry=true;
+		}
+		REG_A+=correction;
+	}
+	REG_F=ZTable[REG_A]|(REG_F&N_FLAG)|(carry?C_FLAG:0);
+	break;
+}
 
 case 0x2F: //CPL(1の補数) :state4
 	REG_A=~REG_A;
@@ -412,19 +416,7 @@ case 0xF3: regs.I=0;int_disable=false;break; //DI : state 4
 case 0xFB: regs.I=1;int_disable=true;break; //EI : state 4
 
 case 0x76:
-#ifndef EXSACT_CORE
-	/* Burn remaining slice in one go (keeps HALT cheap). DIV/TIMA via
-	 * falling-edge timer_advance — same model as normal opcodes. */
 	halt=true;
-	REG_PC--;
-	total_clock+=rest_clock;
-	timer_advance(rest_clock);
-	rest_clock=0;
-	tmp_clocks=0;
-#else
-	halt=true;
-	REG_PC--;
-#endif
 	break; //HALT : state 4
 
 //rotate/shift opcode

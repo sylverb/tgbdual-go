@@ -1075,8 +1075,6 @@ void cpu::irq_process()
 	}
 
 	if ((ref_gb->get_regs()->IF&ref_gb->get_regs()->IE)&&(regs.I||halt)){//割りこみがかかる時 // Time-consuming interrupt
-		if (halt)
-			regs.PC++;
 		write(regs.SP-2,regs.PC&0xFF);write(regs.SP-1,(regs.PC>>8));regs.SP-=2;
 		if (ref_gb->get_regs()->IF&ref_gb->get_regs()->IE&INT_VBLANK){//VBlank
 			regs.PC=0x40;
@@ -1144,6 +1142,12 @@ void cpu::exec(int clocks)
 
 	while(rest_clock>0){
 		irq_process();
+		if (halt){
+			total_clock+=rest_clock;
+			timer_advance(rest_clock);
+			rest_clock=0;
+			break;
+		}
 
 		op_code=op_read();
 		tmp_clocks=cycles[op_code];
