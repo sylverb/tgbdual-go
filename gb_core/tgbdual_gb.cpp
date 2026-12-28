@@ -172,6 +172,15 @@ void gb::update_stat_irq()
 	stat_irq_line=line;
 }
 
+void gb::update_lyc_and_stat_irq()
+{
+	if (regs.LYC==regs.LY)
+		regs.STAT|=4;
+	else
+		regs.STAT&=(byte)~4;
+	update_stat_irq();
+}
+
 void gb::hook_extport(ext_hook *ext)
 {
 	hook_proc=*ext;
@@ -348,10 +357,8 @@ void gb::run()
 		if (regs.LCDC&0x80){ // LCDC 起動時 // Startup LCDC
 			regs.LY=(regs.LY+1)%154;
 
-			regs.STAT&=0xF8;
-			if (regs.LYC==regs.LY)
-				regs.STAT|=4;
-			update_stat_irq();
+			regs.STAT&=0xFC;
+			update_lyc_and_stat_irq();
 
 			if (regs.LY==0){
 				m_renderer->refresh();
@@ -378,11 +385,14 @@ void gb::run()
 					m_cpu->exec(456-32);
 				}
 				else if (regs.LY==153){
-					m_cpu->exec(80);
+					/* Pan Docs: LY reads 0 only a few dots into line 153, and LYC is
+					 * compared against that value, so an LYC=0 STAT IRQ fires here
+					 * (still in VBlank), not at the start of line 0. Kirby's Dream
+					 * Land 2 needs almost the whole line to set SCX before line 0. */
+					m_cpu->exec(4);
 					regs.LY=0;
-					// 前のラインのかなり早目から0になるようだ。
-					// It's pretty early to be 0 from the previous line.
-					m_cpu->exec(456-80);
+					update_lyc_and_stat_irq();
+					m_cpu->exec(456-4);
 					regs.LY=153;
 				}
 				else

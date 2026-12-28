@@ -601,11 +601,7 @@ void cpu::io_write(word adr,byte dat)
 			else if ((dat&0x80)&&(!(ref_gb->get_regs()->LCDC&0x80))){
 				ref_gb->get_regs()->LY=0;
 				ref_gb->get_lcd()->clear_win_count();
-				if (ref_gb->get_regs()->LYC==0)
-					ref_gb->get_regs()->STAT|=0x04;
-				else
-					ref_gb->get_regs()->STAT&=(byte)~0x04;
-				ref_gb->update_stat_irq();
+				ref_gb->update_lyc_and_stat_irq();
 			}
 			/* CGB: clearing WIN resets the WY latch (Pan Docs). */
 			if (ref_gb->get_rom()->get_info()->gb_type>=3 &&
@@ -640,13 +636,8 @@ void cpu::io_write(word adr,byte dat)
 		case 0xFF45://LYC(LY比較) // LYC (compare LY)
 			ref_gb->get_regs()->LYC=dat;
 			/* While LCD is off, LY/LYC coincidence is frozen (Mr. Do). */
-			if (ref_gb->get_regs()->LCDC&0x80){
-				if (ref_gb->get_regs()->LYC==ref_gb->get_regs()->LY)
-					ref_gb->get_regs()->STAT|=0x04;
-				else
-					ref_gb->get_regs()->STAT&=(byte)~0x04;
-				ref_gb->update_stat_irq();
-			}
+			if (ref_gb->get_regs()->LCDC&0x80)
+				ref_gb->update_lyc_and_stat_irq();
 			return;
 		case 0xFF46://DMA(DMA転送) // DMA (DMA transfer)
 			switch(dat>>5){

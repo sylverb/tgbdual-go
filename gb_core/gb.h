@@ -238,6 +238,8 @@ public:
 
 	/* Evaluate STAT IRQ line (mode 0/1/2 + LYC OR'd). Rising edge => LCDC IF. */
 	void update_stat_irq();
+	/* Refresh STAT LYC=LY flag, then the STAT IRQ line */
+	void update_lyc_and_stat_irq();
 
 	void serialize(serializer &s, int version = GB_SAVESTATE_V1);
 
