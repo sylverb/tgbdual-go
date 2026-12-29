@@ -457,32 +457,35 @@ byte cpu::io_read(word adr)
 	case 0xFF55://HDMA5(転送実行) // HDMA5 (run forward)
 		return (dma_executing?((dma_rest-1)&0x7f):0xFF);
 	case 0xFF56://RP(赤外線) // RP (infrared)
+		if (ref_gb->get_rom()->get_info()->gb_type<3||ref_gb->dmg_compat_mode())
+			return 0xFF; // Non-CGB always receive 0xFF
+		// Bit 1 is active low (0 = receiving, 1 = no signal/read disabled), bits 2-5 read 1.
 		if (ref_gb->get_target()){
 			if ((ref_gb->get_cregs()->RP&0xC0)==0xC0){
 				dword *que=ref_gb->get_target()->get_cpu()->rp_que;
 				int que_cnt=0;
-				int cur;
-				while((que[que_cnt]&0xffff)>rest_clock)	cur=que[que_cnt++]>>16;
-//				fprintf(file,"read RP %02X\n",(ref_gb->get_cregs()->RP&1)|((cur&1)<<1)|0xC0);
-				return (ref_gb->get_cregs()->RP&1)|((cur&1)<<1)|0xC0;
+				int cur=0;
+				while((que[que_cnt]&0xffff)>(dword)rest_clock)	cur=que[que_cnt++]>>16;
+//				fprintf(file,"read RP %02X\n",(ref_gb->get_cregs()->RP&1)|((~cur&1)<<1)|0xFC);
+				return (ref_gb->get_cregs()->RP&1)|((~cur&1)<<1)|0xFC;
 
-//				fprintf(file,"read RP %02X\n",(ref_gb->get_cregs()->RP&1)|((ref_gb->get_target()->get_cregs()->RP&1)<<1)|0xC0);
-//				return (ref_gb->get_cregs()->RP&1)|((ref_gb->get_target()->get_cregs()->RP&1)<<1)|0xC0;
+//				fprintf(file,"read RP %02X\n",(ref_gb->get_cregs()->RP&1)|((~ref_gb->get_target()->get_cregs()->RP&1)<<1)|0xFC);
+//				return (ref_gb->get_cregs()->RP&1)|((~ref_gb->get_target()->get_cregs()->RP&1)<<1)|0xFC;
 			}
 			else{
-//				fprintf(file,"read RP %02X\n",(ref_gb->get_cregs()->RP&1));
-				return (ref_gb->get_cregs()->RP&1);
+//				fprintf(file,"read RP %02X\n",(ref_gb->get_cregs()->RP&0xC1)|0x3E);
+				return (ref_gb->get_cregs()->RP&0xC1)|0x3E;
 			}
 		}
 		else{
 			if (ref_gb->hook_ext){ // フックします // Hook
 				if ((ref_gb->get_cregs()->RP&0xC0)==0xC0)
-					return (ref_gb->get_cregs()->RP&1)|(ref_gb->hook_proc.led()?2:0)|0xC0;
+					return (ref_gb->get_cregs()->RP&1)|(ref_gb->hook_proc.led()?0:2)|0xFC;
 				else
-					return (ref_gb->get_cregs()->RP&0xC1);
+					return (ref_gb->get_cregs()->RP&0xC1)|0x3E;
 			}
 			else
-				return (ref_gb->get_cregs()->RP&0xC1);
+				return (ref_gb->get_cregs()->RP&0xC1)|0x3E;
 		}
 	case 0xFF68://BCPS(BGパレット書き込み指定) // BG write palette
 		return ref_gb->get_cregs()->BCPS;
