@@ -127,10 +127,14 @@ void cpu::init_ram()
 	if (ram == NULL) {
 		if (need_cgb) {
 			ram = (byte *)dtc_calloc(1, 0x2000*4);
+			if (!ram) ram = (byte *)ram_calloc(1, 0x2000*4);
 			vram = (byte *)dtc_calloc(1, 0x2000*2);
+			if (!vram) vram = (byte *)ram_calloc(1, 0x2000*2);
 		} else {
 			ram = (byte *)dtc_calloc(1, 0x2000);
+			if (!ram) ram = (byte *)ram_calloc(1, 0x2000);
 			vram = (byte *)dtc_calloc(1, 0x2000);
+			if (!vram) vram = (byte *)ram_calloc(1, 0x2000);
 		}
 	}
 	vram_bank=vram;
